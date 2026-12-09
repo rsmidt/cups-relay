@@ -10,6 +10,9 @@ ARG DEBIAN_IMAGE=docker.io/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd
 FROM ${DEBIAN_IMAGE}
 
 RUN apt-get update \
+  # Pull security fixes for packages already in the base image (libc, zstd, ...);
+  # installing new packages alone would leave those at the snapshot version.
+  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
        cups \
        cups-daemon \
@@ -20,6 +23,9 @@ RUN apt-get update \
        ghostscript \
        tini \
   && rm -rf /var/lib/apt/lists/* \
+  # ssl-cert (pulled in by CUPS) generates a snakeoil key pair at install time.
+  # It is unused (no TLS) and must not ship in a public image.
+  && rm -f /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem \
   # Keep pristine defaults (mime types, etc.) to seed the writable /etc/cups.
   && cp -a /etc/cups /usr/share/cups-relay-etc \
   # All writable CUPS paths live below one volume (/var/lib/cups-relay). The
