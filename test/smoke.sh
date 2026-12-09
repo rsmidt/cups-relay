@@ -21,11 +21,11 @@ docker network create "$net" >/dev/null
 docker run -d --name "$sink" --network "$net" docker.io/library/busybox:stable \
   sh -c 'nc -l -p 9100 > /tmp/job.bin; sleep 600' >/dev/null
 
-tmpfs="uid=1000,gid=1000"
+# Volumes are root-owned and group/world-writable, like a Kubernetes emptyDir
+# with fsGroup: cupsd must not need to own the mount points themselves.
 docker run -d --name "$relay" --network "$net" \
   --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges \
-  --tmpfs "/etc/cups:$tmpfs" --tmpfs "/var/spool/cups:$tmpfs" \
-  --tmpfs "/var/cache/cups:$tmpfs" --tmpfs "/run/cups:$tmpfs" --tmpfs "/tmp:$tmpfs" \
+  --tmpfs /var/lib/cups-relay:mode=2777 --tmpfs /tmp:mode=1777 \
   -e PRINTER_NAME=smoke -e PRINTER_URI="socket://$sink:9100" \
   -e PRINTER_UUID=00000000-0000-4000-8000-000000000000 \
   "$image" >/dev/null
@@ -36,6 +36,9 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 docker exec "$relay" lpstat -r -p
+if docker logs "$relay" 2>&1 | grep -E '^E '; then
+  echo "cupsd logged errors at startup" >&2; exit 1
+fi
 
 echo "checking AirPrint attributes"
 attrs="$(docker exec "$relay" ipptool -tv ipp://localhost:6310/printers/smoke \

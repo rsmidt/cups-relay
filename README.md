@@ -39,17 +39,18 @@ in `rootfs/etc/cups-relay/cupsd.conf`.
 - IPP listens on **6310**, an unprivileged port. Announce the queue on 6310
   too. Don't translate ports (631 → 6310), because CUPS reports printer URIs
   using its own port.
-- These paths must be writable (emptyDir/tmpfs): `/etc/cups`, `/var/spool/cups`,
-  `/var/cache/cups`, `/run/cups`, `/tmp`.
+- Two paths must be writable (emptyDir/tmpfs): `/var/lib/cups-relay` and
+  `/tmp`. `/etc/cups`, `/var/spool/cups`, `/var/cache/cups` and `/run/cups`
+  are symlinks into `/var/lib/cups-relay`. The entrypoint creates their targets
+  as uid 1000, so a root-owned volume (Kubernetes emptyDir with fsGroup) works
+  without permission errors.
 
 ## Running locally
 
 ```sh
 docker build -t cups-relay .
 docker run --rm --user 1000:1000 --read-only --cap-drop ALL \
-  --tmpfs /etc/cups:uid=1000,gid=1000 --tmpfs /var/spool/cups:uid=1000,gid=1000 \
-  --tmpfs /var/cache/cups:uid=1000,gid=1000 --tmpfs /run/cups:uid=1000,gid=1000 \
-  --tmpfs /tmp:uid=1000,gid=1000 \
+  --tmpfs /var/lib/cups-relay:mode=2777 --tmpfs /tmp:mode=1777 \
   -e PRINTER_NAME=m252 -e PRINTER_URI=ipp://192.168.178.22/ipp/print \
   -p 6310:6310 cups-relay
 ```

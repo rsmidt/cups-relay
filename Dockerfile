@@ -2,8 +2,8 @@
 # renders them with Ghostscript and forwards PCL XL to the real printer.
 #
 # Runs fully unprivileged (uid 1000) on port 6310 with a read-only root
-# filesystem; all writable state lives in /etc/cups, /var/spool/cups,
-# /var/cache/cups and /run/cups (emptyDirs / tmpfs at runtime).
+# filesystem; all writable state lives in /var/lib/cups-relay (one emptyDir /
+# tmpfs at runtime) plus /tmp.
 
 ARG DEBIAN_IMAGE=docker.io/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
@@ -22,11 +22,18 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/* \
   # Keep pristine defaults (mime types, etc.) to seed the writable /etc/cups.
   && cp -a /etc/cups /usr/share/cups-relay-etc \
+  # All writable CUPS paths live below one volume (/var/lib/cups-relay). The
+  # entrypoint creates the targets as uid 1000, so cupsd can chmod them even
+  # when the volume itself is root-owned (Kubernetes emptyDir + fsGroup).
   && rm -rf /etc/cups /var/spool/cups /var/cache/cups /run/cups \
-  && mkdir -p /etc/cups /var/spool/cups /var/cache/cups /run/cups \
+  && mkdir -p /var/lib/cups-relay \
+  && ln -s /var/lib/cups-relay/etc /etc/cups \
+  && ln -s /var/lib/cups-relay/spool /var/spool/cups \
+  && ln -s /var/lib/cups-relay/cache /var/cache/cups \
+  && ln -s /var/lib/cups-relay/run /run/cups \
   && groupadd --gid 1000 relay \
   && useradd --uid 1000 --gid 1000 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin relay \
-  && chown 1000:1000 /etc/cups /var/spool/cups /var/cache/cups /run/cups
+  && chown 1000:1000 /var/lib/cups-relay
 
 COPY rootfs/ /
 

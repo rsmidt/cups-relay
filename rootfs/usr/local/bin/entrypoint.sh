@@ -21,8 +21,14 @@ if [ -z "${PRINTER_UUID:-}" ]; then
   echo "PRINTER_UUID not set, using random $PRINTER_UUID (set it to keep AirPrint clients stable)" >&2
 fi
 
+# /etc/cups, /var/spool/cups, /var/cache/cups and /run/cups are symlinks into
+# the state volume; create their targets as ourselves so cupsd owns them.
+state=/var/lib/cups-relay
+[ -w "$state" ] || { echo "$state must be a writable volume" >&2; exit 1; }
+mkdir -p "$state/etc" "$state/spool" "$state/cache" "$state/run"
+
 etc=/etc/cups
-mkdir -p "$etc/ppd" "$etc/ssl" /var/spool/cups/tmp /var/cache/cups /run/cups/certs
+mkdir -p "$etc/ppd" "$etc/ssl" /var/spool/cups/tmp /run/cups/certs
 
 # Pristine package defaults first (mime types/convs etc.), then our config.
 cp -R /usr/share/cups-relay-etc/. "$etc/"
