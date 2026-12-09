@@ -1,0 +1,52 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // Runs from the homelab's in-cluster Renovate (renovate-operator RenovateJob
+  // github-rsmidt). Mirrors the homelab conventions: 7-day soak, strict
+  // internal checks, SHA-pinned actions, semantic commits.
+  extends: [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests",
+    "github>rsmidt/homelab//.renovate/semanticCommits.json5",
+    ":dependencyDashboard",
+    ":semanticCommits",
+    ":timezone(Europe/Berlin)",
+    "schedule:weekly",
+  ],
+  dependencyDashboard: { title: "Renovate Dashboard 🤖" },
+  minimumReleaseAge: "7 days",
+  internalChecksFilter: "strict",
+  packageRules: [
+    {
+      // Same reasoning as homelab/.renovaterc.json5: registries without
+      // release timestamps would otherwise stay pending forever.
+      description: "OCI registries report no release timestamps; don't freeze on that",
+      matchDatasources: ["docker"],
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+    },
+    {
+      // Debian republishes trixie-slim with security fixes; the digest moves
+      // without a tag change. Merging is gated by this repo's CI (smoke test +
+      // Trivy HIGH/CRITICAL gate) on the PR. Major (next Debian release) stays
+      // manual.
+      description: "Auto merge Debian base image digest/minor/patch updates via PR",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["docker.io/debian", "debian"],
+      matchUpdateTypes: ["digest", "minor", "patch"],
+      automerge: true,
+      automergeType: "pr",
+      platformAutomerge: false,
+    },
+    {
+      // Unlike homelab (branch automerge, ignoreTests), this repo's CI builds
+      // and smoke-tests the image, so actions updates go through a PR and must
+      // pass it. They still inherit the 7-day soak.
+      description: "Auto merge GitHub Actions via PR after CI passes",
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      automerge: true,
+      automergeType: "pr",
+      platformAutomerge: false,
+    },
+  ],
+}
